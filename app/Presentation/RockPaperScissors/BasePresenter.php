@@ -48,6 +48,8 @@ final class BasePresenter extends Nette\Application\UI\Presenter
     #[Inject]
     public RateLimiter $rateLimiter;
 
+    private const string Game = 'rps';
+
     /**
      * new room ids handed out by the lobby to this visitor, kept in the session: only those can
      * create a room, any other unknown id is refused (no made-up rooms, no rooms resurrected from an old link)
@@ -137,7 +139,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
             return;
         }
 
-        if (! $this->rooms->exists($room)) {
+        if (! $this->rooms->exists($room, self::Game)) {
             $this->rateLimiter->enforce('new-room', 10, 600); // before anything is written
 
             if (! $this->mayCreate($room)) {
@@ -158,7 +160,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
             return;
         }
 
-        $arrived = $this->rooms->join($room, $myId, $this->username(), $this->template->pageId);
+        $arrived = $this->rooms->join($room, self::Game, $myId, $this->username(), $this->template->pageId);
         if (! $arrived) { // reload: already in the room, nothing new for the opponent
             return;
         }
@@ -235,7 +237,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
         }
 
         $this->game->record(new GameRecord($room, $myId, $this->username(), $move->value, $myRound + 1));
-        $this->rooms->join($room, $myId, $this->username()); // refreshes joinedAt: an active player is not stale for cleanRooms
+        $this->rooms->join($room, self::Game, $myId, $this->username()); // refreshes joinedAt: an active player is not stale for cleanRooms
 
         // to the others: "X played" + their opponent card from their side
         $this->messenger->toOthers($room, $myId, __DIR__ . '/template/played.stream.latte', [
@@ -351,7 +353,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
 
     private function refreshWaitingRoomList(): void
     {
-        $this->template->rooms = $this->rooms->waitingRooms();
+        $this->template->rooms = $this->rooms->waitingRooms(self::Game, 2);
 
         $this->messenger->toAll('lobby', __DIR__ . '/template/waitingRooms.stream.latte', [
             'rooms' => $this->template->rooms,

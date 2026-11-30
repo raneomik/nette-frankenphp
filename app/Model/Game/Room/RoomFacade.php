@@ -23,6 +23,7 @@ final readonly class RoomFacade
      */
     public function join(
         string $room,
+        string $game,
         string $userId,
         string $username,
         ?string $pageId = null
@@ -33,6 +34,7 @@ final readonly class RoomFacade
             ->where('userId', $userId)
             ->count();
 
+        $this->database->query('INSERT OR IGNORE INTO rooms (id, game, createdAt) VALUES (?, ?, ?)', $room, $game, time());
         $this->database->query(
             <<<'SQL'
             INSERT INTO room_players (room, userId, username, joinedAt, pageId)
@@ -69,12 +71,14 @@ final readonly class RoomFacade
     /**
      * a room exists while someone is in it (room_players): once the last presence is gone
      * (leave beacon, cleanRooms), its link no longer opens it; the move history stays
+     * a room belongs to the game it was created for: another game's link does not open it
      */
-    public function exists(string $room): bool
+    public function exists(string $room, string $game): bool
     {
         return 0 < $this->database
             ->table('room_players')
             ->where('room', $room)
+            ->where('room IN (SELECT id FROM rooms WHERE game = ?)', $game)
             ->count();
     }
 
@@ -110,9 +114,10 @@ final readonly class RoomFacade
     }
 
     /**
+     * rooms of $game with a free seat; shortcut: the single listed player is MIN(username) — fine for 2 seats, upgrade the list for 3+ seat games
      * @return list<WaitingRoom>
      */
-    public function waitingRooms(): array
+    public function waitingRooms(string $game, int $maxSeats): array
     {
         return array_map(
             fn($row): WaitingRoom => new WaitingRoom($row['room'], $row['username'], $row['userId']),
@@ -120,8 +125,9 @@ final readonly class RoomFacade
                 $this->database
                     ->table('room_players')
                     ->select('room, MIN(username) AS username, MIN(userId) AS userId') // single player per room (HAVING): MIN() = that player
+                    ->where('room IN (SELECT id FROM rooms WHERE game = ?)', $game)
                     ->group('room')
-                    ->having('COUNT(DISTINCT userId) = 1')
+                    ->having('COUNT(DISTINCT userId) < ?', $maxSeats)
                     ->order('MIN(joinedAt)')
                     ->fetchAll()
             )
@@ -129,17 +135,25 @@ final readonly class RoomFacade
     }
 
     /**
-     * Removes stale presences: otherwise a player who left stays "waiting" forever.
-     * The move history is kept.
+     * Removes stale presences: otherwise a player who left stays "waiting" forever,
+     * then the empty rooms older than $ttl. The move history (game_events) is kept.
      * shortcut: "stale" = entered more than $ttl seconds ago (joinedAt is refreshed on page open and on each move: a player watching without playing for $ttl seconds is removed); replace with real disconnection via Mercure
      * @return int number of presences removed
      */
     public function cleanRooms(int $ttl = 3600): int
     {
-        return $this->database
+        $removed = $this->database
             ->table('room_players')
             ->where('joinedAt < ?', time() - $ttl)
             ->delete();
+
+        $this->database
+            ->table('rooms')
+            ->where('createdAt < ?', time() - $ttl)
+            ->where('id NOT IN (SELECT room FROM room_players)')
+            ->delete();
+
+        return $removed;
     }
 
     private static function player(Nette\Database\Table\ActiveRow $row): Player
