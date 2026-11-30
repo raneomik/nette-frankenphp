@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use App\Model\RockPaperScissors\Enum\Hand;
-use App\Model\RockPaperScissors\Value\DuelState;
+use App\Model\Game\RockPaperScissors\Enum\Hand;
+use App\Model\Game\RockPaperScissors\Value\DuelState;
 
 final class DuelScenarios
 {

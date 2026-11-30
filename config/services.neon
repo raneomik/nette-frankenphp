@@ -4,6 +4,7 @@ services:
 	- App\Core\Security\PushSubscribeThrottle
 	- App\Model\Game\Engine\EventStore
 	- App\Model\Game\Engine\GamePlay
+	- App\Model\Game\RockPaperScissors\RockPaperScissorsEngine
 
 	application.application:
 		setup:

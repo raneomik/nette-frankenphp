@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Presentation\RockPaperScissors;
 
+use App\Model\Game\Engine\GamePlay;
+use App\Model\Game\Engine\IllegalMove;
+use App\Model\Game\Engine\Move;
+use App\Model\Game\RockPaperScissors\Enum\Hand;
+use App\Model\Game\RockPaperScissors\RockPaperScissorsEngine;
+use App\Model\Game\RockPaperScissors\Value\DuelState;
 use App\Model\Game\Room\RoomFacade;
 use App\Model\Game\Room\WaitingRoom;
-use App\Model\RockPaperScissors\Enum\Hand;
-use App\Model\RockPaperScissors\GameFacade;
-use App\Model\RockPaperScissors\Value\DuelState;
-use App\Model\RockPaperScissors\Value\GameRecord;
 use App\Model\Service\Messenger;
 use App\Model\Service\Randomiser;
 use App\Model\Service\RateLimiter;
@@ -31,7 +33,10 @@ final class BasePresenter extends Nette\Application\UI\Presenter
     use Localized;
 
     #[Inject]
-    public GameFacade $game;
+    public GamePlay $gamePlay;
+
+    #[Inject]
+    public RockPaperScissorsEngine $engine;
 
     #[Inject]
     public RoomFacade $rooms;
@@ -178,7 +183,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
         $this->template->initData();
         $this->template->room = $this->room;
 
-        $this->template->duelState ??= $this->game->duelState($this->room, (string) $this->me->id); // already set by handlePlay in solo mode
+        $this->template->duelState ??= $this->engine->view($this->gamePlay->state($this->engine, $this->room), (string) $this->me->id); // already set by handlePlay in solo mode
     }
 
     public function formatTemplateClass(): string
@@ -214,36 +219,36 @@ final class BasePresenter extends Nette\Application\UI\Presenter
         $me = $this->getUser();
         $myId = (string) $me->id;
 
-        // one move per round: wait until the opponent has played the current round
-        $myRound = $this->game->round($room, $myId);
         $opponent = $this->rooms->opponent($room, $myId);
 
         // solo while waiting for an opponent: the computer draws a hand, nothing is stored (no rounds or score to mix with the future duel)
         if (null === $opponent) {
-            $hands = Hand::cases();
-            $this->template->duelState = new DuelState($this->translate('game.computer'), revealed: $hands[array_rand($hands)], mine: $move, solo: true);
+            $this->template->duelState = $this->engine->solo($move, $this->translate('game.computer'));
             $this->redrawControl('opponent');
 
             $this->isAjax() || $this->redirect('this'); // shortcut: without JS, the redirect loses the solo result; it should go through the session
             return;
         }
 
-        if ($myRound > $this->game->round($room, $opponent->userId)) {
-            $this->flashMessage($this->translate('game.notYet'), 'warning');
+        try {
+            $state = $this->gamePlay->play($this->engine, $room, $myId, new Move('hand', [
+                'hand' => $move->value,
+            ]));
+        } catch (IllegalMove $illegalMove) { // e.g. one move per round: wait until the opponent has played the current round
+            $this->flashMessage($this->translate($illegalMove->translationKey), 'warning');
             $this->redrawControl('toasts');
 
             $this->isAjax() || $this->redirect('this');
             return;
         }
 
-        $this->game->record(new GameRecord($room, $myId, $this->username(), $move->value, $myRound + 1));
         $this->rooms->join($room, self::Game, $myId, $this->username()); // refreshes joinedAt: an active player is not stale for cleanRooms
 
         // to the others: "X played" + their opponent card from their side
         $this->messenger->toOthers($room, $myId, __DIR__ . '/template/played.stream.latte', [
             'player' => $this->username(),
             'availableHands' => Hand::cases(),
-            'state' => $this->game->duelState($room, $opponent->userId),
+            'state' => $this->engine->view($state, $opponent->userId),
         ]);
 
         // local: confirmation for me only + my opponent card (hand revealed if the round is complete)
@@ -273,7 +278,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
         $this->messenger->toOthers($room, (string) $this->me->id, __DIR__ . '/template/joined.stream.latte', [
             'player' => $this->username(),
             'availableHands' => Hand::cases(),
-            'state' => $this->game->duelState($room, $playerId), // as seen by the opponent
+            'state' => $this->engine->view($this->gamePlay->state($this->engine, $room), $playerId), // as seen by the opponent
         ]);
 
         try {

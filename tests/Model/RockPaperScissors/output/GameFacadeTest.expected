@@ -1,9 +1,0 @@
-App\Model\RockPaperScissors\Value\DuelState::__set_state(/* #3769 */ [
-	'opponent' => 'Bob',
-	'opponentPlayed' => false,
-	'revealed' => null,
-	'mine' => null,
-	'myScore' => 0,
-	'theirScore' => 0,
-	'solo' => false,
-])

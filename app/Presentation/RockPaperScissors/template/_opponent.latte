@@ -1,8 +1,8 @@
-{parameters App\Model\RockPaperScissors\Value\DuelState $state}
+{parameters App\Model\Game\RockPaperScissors\Value\DuelState $state}
 
 {var $outcome = $state->outcome()}
-{var $won = $outcome === App\Model\RockPaperScissors\Enum\Result::Win}
-{var $lost = $outcome === App\Model\RockPaperScissors\Enum\Result::Lose}
+{var $won = $outcome === App\Model\Game\RockPaperScissors\Enum\Result::Win}
+{var $lost = $outcome === App\Model\Game\RockPaperScissors\Enum\Result::Lose}
 
 <div class="card-body items-center gap-4" n:attr="data-waiting: (!$state->opponent || $state->solo) ?: null">
     <h2 class="card-title">

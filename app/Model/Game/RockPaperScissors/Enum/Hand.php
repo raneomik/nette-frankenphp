@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Model\RockPaperScissors\Enum;
+namespace App\Model\Game\RockPaperScissors\Enum;
 
 enum Hand: string
 {

@@ -9,7 +9,7 @@ use App\Model\Game\Room\Player;
 /**
  * the rules of one game: decide() validates a move into events, apply() folds them into the state, view() projects it for a player
  * @template TState of State
- * @template TView of object
+ * @template-covariant TView of object
  */
 interface GameEngine
 {

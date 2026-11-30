@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Model\RockPaperScissors\Value;
+namespace App\Model\Game\RockPaperScissors\Value;
 
-use App\Model\RockPaperScissors\Enum\Hand;
+use App\Model\Game\RockPaperScissors\Enum\Hand;
 
 readonly class Rule
 {
