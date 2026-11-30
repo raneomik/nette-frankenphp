@@ -2,15 +2,21 @@
 {parameters App\Model\Game\TicTacToe\Value\TicTacToeView $state, array $markUrls, string $rematchUrl}
 
 {var $computer = ('game.computer'|translate)}
-{var $emoji = [X => '❌', O => '⭕']}
+{* drawn marks rather than emoji: an emoji keeps its own colors, these take the theme's (X primary, O secondary) *}
+{define mark, string $symbol, string $size}
+    <svg n:class="$size, $symbol === 'X' ? text-primary : text-secondary" viewBox="0 0 100 100" fill="none" stroke="currentColor"
+         stroke-width="14" stroke-linecap="round" aria-hidden="true">
+        {if $symbol === 'X'}<path d="M22 22 78 78M78 22 22 78"/>{else}<circle cx="50" cy="50" r="30"/>{/if}
+    </svg>
+{/define}
 {* every zone keeps its size whatever the state (texts, buttons that come and go): the board never moves *}
-{var $box = 'grid size-20 sm:size-24 place-items-center rounded-box bg-base-100 text-5xl sm:text-6xl leading-none'}
+{var $box = 'grid size-20 sm:size-24 place-items-center rounded-box bg-base-100 '}
 <div class="card-body items-center gap-4" n:attr="data-waiting: $state->waiting ?: null">
     <h2 class="card-title grid h-10 w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
-        <span class="truncate text-end">{$state->xName ?? $computer} {$emoji[X]}</span>
+        <span class="flex min-w-0 items-center justify-end gap-2"><span class="truncate">{$state->xName ?? $computer}</span>{include mark, X, 'size-5 shrink-0'}</span>
         <span n:if="!$state->solo && !$state->spectator && !$state->waiting" class="badge badge-neutral">{$state->myScore}&nbsp;–&nbsp;{$state->theirScore}</span>
         <span n:else class="text-sm opacity-60">{_'game.vs'}</span>
-        <span class="truncate text-start">{$emoji[O]} {$state->oName ?? $computer}</span>
+        <span class="flex min-w-0 items-center gap-2">{include mark, O, 'size-5 shrink-0'}<span class="truncate">{$state->oName ?? $computer}</span></span>
     </h2>
 
     <div class="grid grid-cols-3 gap-2">
@@ -24,7 +30,7 @@
                 </form>
             {else}
                 <div n:class="$box, in_array($cell, $state->winningLine, true) ? 'ring-4 ring-success'"
-                     n:attr="data-mark: $symbol" role="img" aria-label="{$label}: {$symbol ?? ('tictactoe.empty'|translate)}">{$symbol === null ? '' : $emoji[$symbol]}</div>
+                     n:attr="data-mark: $symbol" role="img" aria-label="{$label}: {$symbol ?? ('tictactoe.empty'|translate)}">{if $symbol !== null}{include mark, $symbol, 'size-3/5'}{/if}</div>
             {/if}
         {/foreach}
     </div>
@@ -32,7 +38,7 @@
     <p class="flex h-14 items-center text-center text-lg font-bold" role="status">
         {if $state->outcome === App\Model\Game\RockPaperScissors\Enum\Result::Win}
             <span class="text-success">{_'tictactoe.win'}</span>
-            <x-confetti emoji="{$state->mySymbol === null ? '🎉' : $emoji[$state->mySymbol]}"></x-confetti>
+            <x-confetti emoji="🎉"></x-confetti>
         {elseif $state->outcome === App\Model\Game\RockPaperScissors\Enum\Result::Lose}
             <span class="text-error">{_'tictactoe.lose'}</span>
         {elseif $state->outcome === App\Model\Game\RockPaperScissors\Enum\Result::Draw}
