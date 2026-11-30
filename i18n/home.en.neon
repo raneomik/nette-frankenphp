@@ -6,6 +6,7 @@ poweredBy: Powered by the extensions
 devMode: in dev/debug mode
 madePossible: 'Made possible by %repo% – huge thanks to %author%'
 play: 👊 Play Rock Paper Scissors 🖖
+playTicTacToe: ❌ Play Tic-Tac-Toe ⭕
 demos: Live demos
 codePieces: pieces of code
 liveWarning: toasts will appear to every visitor currently seeing this page

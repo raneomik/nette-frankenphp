@@ -21,8 +21,6 @@ use Nette\Security\User;
  */
 final class TestClient
 {
-    private const string Presenter = 'Game:RockPaperScissors';
-
     /**
      * @var array<string, string>
      */
@@ -31,6 +29,7 @@ final class TestClient
     public function __construct(
         public readonly string $userId,
         public readonly string $username,
+        private readonly string $presenter = 'Game:RockPaperScissors',
     ) {
     }
 
@@ -57,14 +56,14 @@ final class TestClient
             $user->login(new SimpleIdentity($this->userId, ['player'], ['username' => $this->username]));
         }
 
-        $presenter = $container->getByType(IPresenterFactory::class)->createPresenter(self::Presenter);
+        $presenter = $container->getByType(IPresenterFactory::class)->createPresenter($this->presenter);
         \assert($presenter instanceof Presenter);
         $presenter->autoCanonicalize = false;
 
         $response = $exception = null;
         $html = '';
         try {
-            $response = $presenter->run(new AppRequest(self::Presenter, $method, $params + ['action' => $action, 'locale' => 'en'], $post));
+            $response = $presenter->run(new AppRequest($this->presenter, $method, $params + ['action' => $action, 'locale' => 'en'], $post));
             if ($response instanceof TextResponse && $response->getSource() instanceof Template) {
                 $html = $response->getSource()->renderToString();
             }

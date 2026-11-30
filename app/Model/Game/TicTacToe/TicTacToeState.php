@@ -9,7 +9,16 @@ use App\Model\Game\Room\Player;
 
 final readonly class TicTacToeState implements State
 {
-    public const array Lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+    public const array Lines = [
+        [0, 1, 2],
+        [3, 4, 5],
+        [6, 7, 8],
+        [0, 3, 6],
+        [1, 4, 7],
+        [2, 5, 8],
+        [0, 4, 8],
+        [2, 4, 6],
+    ];
 
     /**
      * @param list<Player> $players present in the room, in arrival order
@@ -72,7 +81,10 @@ final readonly class TicTacToeState implements State
     {
         foreach (self::Lines as $line) {
             [$a, $b, $c] = $line;
-            if (null !== $this->board[$a] && $this->board[$a] === $this->board[$b] && $this->board[$a] === $this->board[$c]) {
+            if (null !== $this->board[$a]
+                && $this->board[$a] === $this->board[$b]
+                && $this->board[$a] === $this->board[$c]
+            ) {
                 return $line;
             }
         }
@@ -89,7 +101,7 @@ final readonly class TicTacToeState implements State
 
     public function isFull(): bool
     {
-        return ! \in_array(null, $this->board, true);
+        return ! \in_array(needle: null, haystack: $this->board, strict: true);
     }
 
     public function isOver(): bool

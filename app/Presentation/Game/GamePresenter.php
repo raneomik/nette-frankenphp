@@ -124,6 +124,13 @@ abstract class GamePresenter extends Nette\Application\UI\Presenter
     }
 
     /**
+     * a player entered the room (not a reload), before the others are told: e.g. a new match starts
+     */
+    protected function arrived(string $room, string $playerId): void
+    {
+    }
+
+    /**
      * <name>.stream.latte in the template/ directory next to the concrete presenter
      */
     protected function streamTemplate(string $name): string
@@ -202,6 +209,8 @@ abstract class GamePresenter extends Nette\Application\UI\Presenter
             return;
         }
 
+        $this->arrived($room, $myId);
+
         $opponent = $this->rooms->opponent($room, $myId);
 
         // the waiting player may have closed the tab: Mercure would not reach them
@@ -221,13 +230,14 @@ abstract class GamePresenter extends Nette\Application\UI\Presenter
      */
     public function handleLeave(string $room, string $page): void
     {
+        $this->room = $room;
         $myId = (string) $this->me->id;
 
         if ($this->rooms->leave($room, $myId, $page)) {
             $this->messenger->toOthers($room, $myId, $this->streamTemplate('left'), [
                 'player' => $this->username(),
                 'state' => $this->view($room, $this->rooms->opponent($room, $myId)->userId ?? ''), // as seen by the one who stays
-            ]);
+            ] + $this->streamParams());
         }
 
         $this->refreshWaitingRoomList();

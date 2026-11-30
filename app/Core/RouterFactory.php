@@ -25,6 +25,7 @@ final class RouterFactory
 		$router
 		    ->withModule('Game') // adds the module's list to $router
 		    ->addRoute($locale . 'rock-paper-scissors[/<room [A-Za-z0-9-]{1,64}>]/<action>', 'RockPaperScissors:default')
+		    ->addRoute($locale . 'tic-tac-toe[/<room [A-Za-z0-9-]{1,64}>]/<action>', 'TicTacToe:default')
 		    ->end();
 		$router->addRoute($locale . '<presenter>/<action>[/<id>]', 'Home:default');
 

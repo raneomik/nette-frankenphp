@@ -86,13 +86,13 @@ final readonly class TicTacToeEngine implements GameEngine
             $o => $x,
             default => null,
         };
-        $seated = \in_array($viewerId, [$x, $o], true);
+        $seated = \in_array($viewerId, [$x, $o], strict: true);
         $winner = $state->winner();
 
         $myScore = $theirScore = 0;
         foreach ($state->results as $result) {
             $pair = [$result['x'], $result['o']];
-            if (null !== $opponent && \in_array($viewerId, $pair, true) && \in_array($opponent, $pair, true)) {
+            if (null !== $opponent && \in_array($viewerId, $pair, strict: true) && \in_array($opponent, $pair, strict: true)) {
                 $myScore += (int) ($result['winner'] === $viewerId);
                 $theirScore += (int) ($result['winner'] === $opponent);
             }
@@ -116,7 +116,7 @@ final readonly class TicTacToeEngine implements GameEngine
             winningLine: $state->winningLine(),
             myScore: $myScore,
             theirScore: $theirScore,
-            canRematch: $state->isOver() && \in_array($viewerId, [$state->x, $state->o], true),
+            canRematch: $state->isOver() && \in_array($viewerId, [$state->x, $state->o], strict: true),
             solo: self::Computer === $o,
             spectator: ! $seated,
             waiting: [] === array_diff($state->humans(), [$viewerId]),
@@ -147,7 +147,7 @@ final readonly class TicTacToeEngine implements GameEngine
             throw new IllegalMove('tictactoe.taken');
         }
 
-        if (! \in_array($playerId, $this->seatsOf($state), true)) {
+        if (! \in_array($playerId, $this->seatsOf($state), strict: true)) {
             throw new IllegalMove('tictactoe.spectator');
         }
 
@@ -183,7 +183,7 @@ final readonly class TicTacToeEngine implements GameEngine
             if (null === $owner) {
                 $board = $human;
                 $board[$cell] = self::Computer;
-                $score = self::minimax($board, false);
+                $score = self::minimax($board, computerToPlay: false);
                 if ($score > $bestScore) {
                     [$best, $bestScore] = [$cell, $score];
                 }
@@ -231,7 +231,7 @@ final readonly class TicTacToeEngine implements GameEngine
      */
     private function rematch(TicTacToeState $state, string $playerId): array
     {
-        $seated = \in_array($playerId, [$state->x, $state->o], true);
+        $seated = \in_array($playerId, [$state->x, $state->o], strict: true);
         $arrivedDuringSolo = self::Computer === $state->o && ! $seated && $state->isPresent($playerId);
         if (! ($state->isOver() && $seated) && ! $arrivedDuringSolo) {
             throw new IllegalMove('tictactoe.noRematch');
@@ -249,11 +249,11 @@ final readonly class TicTacToeEngine implements GameEngine
         $humans = $state->humans();
 
         if (null !== $state->x) {
-            return [$state->x, $state->o ?? array_values(array_diff($humans, [$state->x]))[0] ?? self::Computer];
+            return [$state->x, $state->o ?? array_first(array_diff($humans, [$state->x])) ?? self::Computer];
         }
 
         if (null !== $state->firstOfNextMatch && $state->isPresent($state->firstOfNextMatch)) {
-            return [$state->firstOfNextMatch, array_values(array_diff(\array_slice($humans, 0, 2), [$state->firstOfNextMatch]))[0] ?? self::Computer];
+            return [$state->firstOfNextMatch, array_first(array_diff(\array_slice($humans, 0, 2), [$state->firstOfNextMatch])) ?? self::Computer];
         }
 
         return [$humans[0] ?? null, $humans[1] ?? self::Computer];
@@ -284,7 +284,7 @@ final readonly class TicTacToeEngine implements GameEngine
 
         // nobody has marked and no rematch order: either of the two may start (and becomes X)
         if (null === $state->x && (null === $state->firstOfNextMatch || ! $state->isPresent($state->firstOfNextMatch))) {
-            return \in_array($playerId, [$x, $o], true);
+            return \in_array($playerId, [$x, $o], strict: true);
         }
 
         return $playerId === (0 === $state->marks() % 2 ? $x : $o);
