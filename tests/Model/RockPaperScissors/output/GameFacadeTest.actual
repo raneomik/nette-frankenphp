@@ -1,0 +1,9 @@
+App\Model\RockPaperScissors\Value\DuelState::__set_state(/* #577e */ [
+	'opponent' => 'Bob',
+	'opponentPlayed' => false,
+	'revealed' => App\Model\RockPaperScissors\Enum\Hand::Scissors,
+	'mine' => App\Model\RockPaperScissors\Enum\Hand::Paper,
+	'myScore' => 1,
+	'theirScore' => 1,
+	'solo' => false,
+])
