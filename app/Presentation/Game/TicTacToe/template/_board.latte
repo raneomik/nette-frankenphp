@@ -2,12 +2,15 @@
 {parameters App\Model\Game\TicTacToe\Value\TicTacToeView $state, array $markUrls, string $rematchUrl}
 
 {var $computer = ('game.computer'|translate)}
+{var $emoji = [X => '❌', O => '⭕']}
+{* every zone keeps its size whatever the state (texts, buttons that come and go): the board never moves *}
+{var $box = 'grid size-20 sm:size-24 place-items-center rounded-box bg-base-100 text-5xl sm:text-6xl leading-none'}
 <div class="card-body items-center gap-4" n:attr="data-waiting: $state->waiting ?: null">
-    <h2 class="card-title flex-wrap justify-center">
-        <span>{$state->xName ?? $computer} <span class="opacity-60">(X)</span></span>
+    <h2 class="card-title grid h-10 w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <span class="truncate text-end">{$state->xName ?? $computer} {$emoji[X]}</span>
         <span n:if="!$state->solo && !$state->spectator && !$state->waiting" class="badge badge-neutral">{$state->myScore}&nbsp;–&nbsp;{$state->theirScore}</span>
-        <span n:else class="opacity-60">{_'game.vs'}</span>
-        <span>{$state->oName ?? $computer} <span class="opacity-60">(O)</span></span>
+        <span n:else class="text-sm opacity-60">{_'game.vs'}</span>
+        <span class="truncate text-start">{$emoji[O]} {$state->oName ?? $computer}</span>
     </h2>
 
     <div class="grid grid-cols-3 gap-2">
@@ -16,21 +19,20 @@
             {if $symbol === null && $state->myTurn}
                 {* POST: marking changes state, a link could be followed by a prefetcher *}
                 <form method="post" action="{$markUrls[$cell]}" data-naja-history="off" class="ajax">
-                    <button type="submit" class="btn btn-square btn-ghost bg-base-100 size-20 sm:size-24" aria-label="{$label}"></button>
+                    <button type="submit" class="{$box} cursor-pointer transition-colors hover:bg-base-300 focus-visible:outline-2 focus-visible:outline-primary"
+                            aria-label="{$label}"></button>
                 </form>
             {else}
-                <div n:class="grid, size-20, sm:size-24, place-items-center, rounded-box, text-5xl, font-extrabold,
-                              in_array($cell, $state->winningLine, true) ? 'bg-success text-success-content' : bg-base-100,
-                              $symbol === 'O' ? text-secondary : text-primary"
-                     n:attr="data-mark: $symbol" role="img" aria-label="{$label}: {$symbol ?? ('tictactoe.empty'|translate)}">{$symbol}</div>
+                <div n:class="$box, in_array($cell, $state->winningLine, true) ? 'ring-4 ring-success'"
+                     n:attr="data-mark: $symbol" role="img" aria-label="{$label}: {$symbol ?? ('tictactoe.empty'|translate)}">{$symbol === null ? '' : $emoji[$symbol]}</div>
             {/if}
         {/foreach}
     </div>
 
-    <p class="min-h-7 text-lg font-bold" role="status">
+    <p class="flex h-14 items-center text-center text-lg font-bold" role="status">
         {if $state->outcome === App\Model\Game\RockPaperScissors\Enum\Result::Win}
             <span class="text-success">{_'tictactoe.win'}</span>
-            <x-confetti emoji="🎉"></x-confetti>
+            <x-confetti emoji="{$state->mySymbol === null ? '🎉' : $emoji[$state->mySymbol]}"></x-confetti>
         {elseif $state->outcome === App\Model\Game\RockPaperScissors\Enum\Result::Lose}
             <span class="text-error">{_'tictactoe.lose'}</span>
         {elseif $state->outcome === App\Model\Game\RockPaperScissors\Enum\Result::Draw}
@@ -44,9 +46,11 @@
         {/if}
     </p>
 
-    <form n:if="$state->canRematch" method="post" action="{$rematchUrl}" data-naja-history="off" class="ajax">
-        <button type="submit" class="btn btn-primary">{_'tictactoe.rematch'}</button>
-    </form>
-
-    <p n:if="$state->solo && !$state->spectator" class="text-sm opacity-60">{_'tictactoe.soloHint'}</p>
+    {* one slot for the rematch button or the solo hint *}
+    <div class="flex h-12 items-center">
+        <form n:if="$state->canRematch" method="post" action="{$rematchUrl}" data-naja-history="off" class="ajax">
+            <button type="submit" class="btn btn-primary">{_'tictactoe.rematch'}</button>
+        </form>
+        <p n:elseif="$state->solo && !$state->spectator" class="text-center text-sm opacity-60">{_'tictactoe.soloHint'}</p>
+    </div>
 </div>

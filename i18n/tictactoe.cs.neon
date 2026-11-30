@@ -14,7 +14,7 @@ lose: Prohrál(a) jsi.
 draw: Remíza.
 rematch: Odveta
 spectating: "Hra je plná: jen se díváš."
-soloHint: Než někdo přijde, zahraj si proti počítači.
+soloHint: "Než někdo přijde, zahraj si proti počítači."
 hasPlayed: táhl(a).
 rematchStarted: spustil(a) odvetu.
 
