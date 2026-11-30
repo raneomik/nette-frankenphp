@@ -2,6 +2,8 @@ services:
 	- App\Core\RouterFactory::createRouter
 	- App\Core\Database\SqliteConfigurator
 	- App\Core\Security\PushSubscribeThrottle
+	- App\Model\Game\Engine\EventStore
+	- App\Model\Game\Engine\GamePlay
 
 	application.application:
 		setup:
