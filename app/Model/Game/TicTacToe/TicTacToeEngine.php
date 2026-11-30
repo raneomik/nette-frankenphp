@@ -12,6 +12,7 @@ use App\Model\Game\Engine\Seats;
 use App\Model\Game\Engine\State;
 use App\Model\Game\RockPaperScissors\Enum\Result;
 use App\Model\Game\TicTacToe\Value\TicTacToeView;
+use Random\Randomizer;
 
 /**
  * turn-based 3×3: the first to mark a match is X; matches follow each other in the same room (matchNumber)
@@ -23,6 +24,16 @@ final readonly class TicTacToeEngine implements GameEngine
      * playerId of the computer's marks (session ids come from Randomiser::id(), never this)
      */
     public const string Computer = 'computer';
+
+    /**
+     * the computer plays a random free cell 1 time in RandomOneIn, the minimax cell otherwise: beatable, not silly
+     */
+    private const int RandomOneIn = 4;
+
+    public function __construct(
+        private Randomizer $randomizer = new Randomizer(),
+    ) {
+    }
 
     public function key(): string
     {
@@ -59,6 +70,11 @@ final readonly class TicTacToeEngine implements GameEngine
 
     public function view(State $state, string $viewerId): object
     {
+        // the board stays stored for the one who left; the next mark starts a match against the computer
+        if ($this->isAbandoned($state, $viewerId)) {
+            return new TicTacToeView(myTurn: true, solo: true, waiting: true);
+        }
+
         [$x, $o] = $this->seatsOf($state);
         $mySymbol = null === $state->x ? null : match ($viewerId) {
             $x => 'X',
@@ -117,6 +133,12 @@ final readonly class TicTacToeEngine implements GameEngine
      */
     private function mark(TicTacToeState $state, string $playerId, mixed $cell): array
     {
+        if ($this->isAbandoned($state, $playerId)) {
+            $started = new Event('matchStarted', $playerId, [], $state->matchNumber + 1);
+
+            return [$started, ...$this->mark($this->apply($state, $started), $playerId, $cell)];
+        }
+
         if ($state->isOver()) {
             throw new IllegalMove('tictactoe.over');
         }
@@ -133,9 +155,75 @@ final readonly class TicTacToeEngine implements GameEngine
             throw new IllegalMove('tictactoe.notYourTurn');
         }
 
-        return [new Event('marked', $playerId, [
+        $marked = new Event('marked', $playerId, [
             'cell' => $cell,
+        ], $state->matchNumber);
+        $after = $this->apply($state, $marked);
+        if ($after->isOver() || self::Computer !== $this->seatsOf($after)[1]) {
+            return [$marked];
+        }
+
+        $free = array_keys(array_filter($after->board, static fn (?string $owner): bool => null === $owner));
+        $answer = 1 === $this->randomizer->getInt(1, self::RandomOneIn) ? $free[$this->randomizer->getInt(0, \count($free) - 1)] : $this->bestCell($after);
+
+        return [$marked, new Event('marked', self::Computer, [
+            'cell' => $answer,
         ], $state->matchNumber)];
+    }
+
+    /**
+     * minimax for the computer (O) to move; between equal cells, the smallest
+     */
+    public function bestCell(TicTacToeState $state): int
+    {
+        $best = null;
+        $bestScore = \PHP_INT_MIN;
+        $human = array_map(static fn (?string $owner): ?string => null === $owner || self::Computer === $owner ? $owner : 'human', $state->board);
+        foreach ($human as $cell => $owner) {
+            if (null === $owner) {
+                $board = $human;
+                $board[$cell] = self::Computer;
+                $score = self::minimax($board, false);
+                if ($score > $bestScore) {
+                    [$best, $bestScore] = [$cell, $score];
+                }
+            }
+        }
+
+        return $best ?? throw new \LogicException('No free cell');
+    }
+
+    /**
+     * @param array<int, string|null> $board
+     * @return int > 0 the computer wins, < 0 it loses, 0 draw (perfect play from here); the sooner the result, the larger |score|
+     */
+    private static function minimax(array $board, bool $computerToPlay): int
+    {
+        static $known = []; // at most 3^9 boards
+        $key = implode(',', array_map(static fn (?string $owner): string => null === $owner ? '.' : (self::Computer === $owner ? 'o' : 'x'), $board)) . (int) $computerToPlay;
+        if (isset($known[$key])) {
+            return $known[$key];
+        }
+
+        $position = new TicTacToeState([], board: $board);
+        $winner = $position->winner();
+        if (null !== $winner || $position->isFull()) {
+            $sooner = 10 - $position->marks();
+
+            return $known[$key] = null === $winner ? 0 : (self::Computer === $winner ? $sooner : -$sooner);
+        }
+
+        $best = $computerToPlay ? \PHP_INT_MIN : \PHP_INT_MAX;
+        foreach ($board as $cell => $owner) {
+            if (null === $owner) {
+                $next = $board;
+                $next[$cell] = $computerToPlay ? self::Computer : 'human';
+                $score = self::minimax($next, ! $computerToPlay);
+                $best = $computerToPlay ? max($best, $score) : min($best, $score);
+            }
+        }
+
+        return $known[$key] = $best;
     }
 
     /**
@@ -143,7 +231,9 @@ final readonly class TicTacToeEngine implements GameEngine
      */
     private function rematch(TicTacToeState $state, string $playerId): array
     {
-        if (! $state->isOver() || ! \in_array($playerId, [$state->x, $state->o], true)) {
+        $seated = \in_array($playerId, [$state->x, $state->o], true);
+        $arrivedDuringSolo = self::Computer === $state->o && ! $seated && $state->isPresent($playerId);
+        if (! ($state->isOver() && $seated) && ! $arrivedDuringSolo) {
             throw new IllegalMove('tictactoe.noRematch');
         }
 
@@ -159,14 +249,29 @@ final readonly class TicTacToeEngine implements GameEngine
         $humans = $state->humans();
 
         if (null !== $state->x) {
-            return [$state->x, $state->o ?? array_values(array_diff($humans, [$state->x]))[0] ?? null];
+            return [$state->x, $state->o ?? array_values(array_diff($humans, [$state->x]))[0] ?? self::Computer];
         }
 
         if (null !== $state->firstOfNextMatch && $state->isPresent($state->firstOfNextMatch)) {
-            return [$state->firstOfNextMatch, array_values(array_diff(\array_slice($humans, 0, 2), [$state->firstOfNextMatch]))[0] ?? null];
+            return [$state->firstOfNextMatch, array_values(array_diff(\array_slice($humans, 0, 2), [$state->firstOfNextMatch]))[0] ?? self::Computer];
         }
 
-        return [$humans[0] ?? null, $humans[1] ?? null];
+        return [$humans[0] ?? null, $humans[1] ?? self::Computer];
+    }
+
+    /**
+     * the player's human opponent left during a match that has started and is not over
+     */
+    private function isAbandoned(TicTacToeState $state, string $playerId): bool
+    {
+        [$x, $o] = $this->seatsOf($state);
+        $opponent = match ($playerId) {
+            $x => $o,
+            $o => $x,
+            default => null,
+        };
+
+        return null !== $opponent && self::Computer !== $opponent && 0 < $state->marks() && ! $state->isOver() && ! $state->isPresent($opponent);
     }
 
     private function mayMove(TicTacToeState $state, string $playerId): bool

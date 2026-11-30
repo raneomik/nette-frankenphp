@@ -11,9 +11,13 @@ use App\Model\Game\Engine\GamePlay;
 use App\Model\Game\Engine\IllegalMove;
 use App\Model\Game\Engine\Move;
 use App\Model\Game\RockPaperScissors\Enum\Result;
+use App\Model\Game\Room\Player;
 use App\Model\Game\Room\RoomFacade;
 use App\Model\Game\TicTacToe\TicTacToeEngine;
+use App\Model\Game\TicTacToe\TicTacToeState;
 use App\Model\Game\TicTacToe\Value\TicTacToeView;
+use Random\Engine\Xoshiro256StarStar;
+use Random\Randomizer;
 use Tester\Assert;
 use Tests\Support\TestDatabase;
 
@@ -161,4 +165,89 @@ test('before the first mark, a third arrival cannot take a seat', function (): v
     $engine = new TicTacToeEngine();
     [$gamePlay] = room(Duo + ['c' => 'Carol']);
     refused(fn () => $gamePlay->play($engine, 'r1', 'c', mark(0)), 'tictactoe.spectator');
+});
+
+const C = TicTacToeEngine::Computer;
+
+test('bestCell wins when it can, blocks otherwise', function (): void {
+    $engine = new TicTacToeEngine();
+    $alice = [new Player('a', 'Alice', 1000)];
+    Assert::same(5, $engine->bestCell(new TicTacToeState($alice, board: ['a', 'a', null, C, C, null, null, null, null], x: 'a', o: C)));
+    Assert::same(2, $engine->bestCell(new TicTacToeState($alice, board: ['a', 'a', null, null, C, null, null, null, null], x: 'a', o: C)));
+});
+
+test('solo: the computer answers in the same transaction', function (): void {
+    $engine = new TicTacToeEngine();
+    [$gamePlay, $store] = room(['a' => 'Alice']);
+    play($gamePlay, $engine, [['a', 0]]);
+
+    $events = $store->load('r1');
+    Assert::count(2, $events);
+    Assert::same(C, $events[1]->playerId);
+    $alice = viewOf($gamePlay, $engine, 'a');
+    Assert::true($alice->solo);
+    Assert::null($alice->oName);
+    Assert::true($alice->myTurn);
+});
+
+test('solo: the computer plays at random about 1 time in 4', function (): void {
+    $engine = new TicTacToeEngine(new Randomizer(new Xoshiro256StarStar(42)));
+    $state = new TicTacToeState([new Player('a', 'Alice', 1000)]);
+    $deviations = 0;
+    for ($i = 0; $i < 400; $i++) {
+        $deviations += (int) (4 !== $engine->decide($state, 'a', mark(0))[1]->payload['cell']); // the centre is the only answer that does not lose
+    }
+    Assert::true($deviations >= 50 && $deviations <= 150, "{$deviations} random answers out of 400");
+});
+
+test('arrival during a solo match starts a new match', function (): void {
+    $engine = new TicTacToeEngine();
+    [$gamePlay, $store, $rooms] = room(['a' => 'Alice']);
+    play($gamePlay, $engine, [['a', 0]]);
+    $rooms->join('r1', 'tic-tac-toe', 'b', 'Bob', 'page-b');
+    $gamePlay->play($engine, 'r1', 'b', new Move('rematch'));
+
+    Assert::same('matchStarted', array_last($store->load('r1'))?->type);
+    $alice = viewOf($gamePlay, $engine, 'a');
+    Assert::same(array_fill(0, 9, null), $alice->cells);
+    Assert::false($alice->solo);
+    Assert::false($alice->waiting);
+});
+
+test('a spectator arriving after a human match does not restart it', function (): void {
+    $engine = new TicTacToeEngine();
+    [$gamePlay, , $rooms] = room(Duo);
+    play($gamePlay, $engine, [['a', 0], ['b', 3], ['a', 1], ['b', 4], ['a', 2]]);
+    $rooms->join('r1', 'tic-tac-toe', 'c', 'Carol', 'page-c');
+    refused(fn () => $gamePlay->play($engine, 'r1', 'c', new Move('rematch')), 'tictactoe.noRematch');
+});
+
+test('opponent left: the one who stays plays a new match against the computer', function (): void {
+    $engine = new TicTacToeEngine();
+    [$gamePlay, $store, $rooms] = room(Duo);
+    play($gamePlay, $engine, [['a', 0], ['b', 3]]);
+    $rooms->leave('r1', 'b', 'page-b');
+
+    $alice = viewOf($gamePlay, $engine, 'a');
+    Assert::true($alice->waiting);
+    Assert::same(array_fill(0, 9, null), $alice->cells);
+    Assert::true($alice->myTurn);
+
+    play($gamePlay, $engine, [['a', 3]]); // a cell taken in the abandoned match is free in the new one
+    $last = array_slice($store->load('r1'), -3);
+    Assert::same(['matchStarted', 'marked', 'marked'], array_map(fn ($event) => $event->type, $last));
+    Assert::same(['a', C], [$last[1]->playerId, $last[2]->playerId]);
+});
+
+test('opponent back before the next move finds the board', function (): void {
+    $engine = new TicTacToeEngine();
+    [$gamePlay, , $rooms] = room(Duo);
+    play($gamePlay, $engine, [['a', 0], ['b', 3]]);
+    $rooms->leave('r1', 'b', 'page-b');
+    $rooms->join('r1', 'tic-tac-toe', 'b', 'Bob', 'page-b2');
+
+    $alice = viewOf($gamePlay, $engine, 'a');
+    Assert::same('X', $alice->cells[0]);
+    Assert::same('O', $alice->cells[3]);
+    Assert::false($alice->waiting);
 });
