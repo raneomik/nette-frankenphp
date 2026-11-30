@@ -9,14 +9,14 @@ cell: "Řádek %row%, sloupec %col%"
 empty: prázdné
 yourTurn: Jsi na tahu.
 theirTurn: "%player% přemýšlí…"
-win: Vyhrál(a) jsi!
-lose: Prohrál(a) jsi.
+win: "Vyhrál(a) jsi!"
+lose: "Prohrál(a) jsi."
 draw: Remíza.
 rematch: Odveta
 spectating: "Hra je plná: jen se díváš."
 soloHint: "Než někdo přijde, zahraj si proti počítači."
-hasPlayed: táhl(a).
-rematchStarted: spustil(a) odvetu.
+hasPlayed: "táhl(a)."
+rematchStarted: "spustil(a) odvetu."
 
 unknownMove: Neznámý tah.
 over: "Hra skončila: spusť odvetu."

@@ -26,9 +26,9 @@ final readonly class TicTacToeEngine implements GameEngine
     public const string Computer = 'computer';
 
     /**
-     * the computer plays a random free cell 1 time in RandomOneIn, the minimax cell otherwise: beatable, not silly
+     * 1 time in MistakeOneIn the computer plays its second-best cell (never when it can win at once or must block): beatable, not silly
      */
-    private const int RandomOneIn = 4;
+    public const int MistakeOneIn = 10;
 
     public function __construct(
         private Randomizer $randomizer = new Randomizer(),
@@ -163,12 +163,80 @@ final readonly class TicTacToeEngine implements GameEngine
             return [$marked];
         }
 
-        $free = array_keys(array_filter($after->board, static fn (?string $owner): bool => null === $owner));
-        $answer = 1 === $this->randomizer->getInt(1, self::RandomOneIn) ? $free[$this->randomizer->getInt(0, \count($free) - 1)] : $this->bestCell($after);
+        $answer = 1 === $this->randomizer->getInt(1, self::MistakeOneIn)
+            ? $this->mistake($after)
+            : $this->bestCell($after);
 
-        return [$marked, new Event('marked', self::Computer, [
-            'cell' => $answer,
-        ], $state->matchNumber)];
+        return [
+            $marked,
+            new Event(
+                'marked',
+                self::Computer,
+                [
+                    'cell' => $answer,
+                ],
+                $state->matchNumber,
+            ),
+        ];
+    }
+
+    /**
+     * a cell with the next best score; the best one when the mistake would be obvious (a win at once missed, a threat not blocked)
+     * or when every cell is worth the same
+     */
+    private function mistake(TicTacToeState $state): int
+    {
+        $scores = $this->scores($state);
+        if ([] === $scores) {
+            return $this->bestCell($state);
+        }
+
+        $best = max($scores);
+        $worse = array_filter($scores, static fn (int $score): bool => $score < $best);
+        if ([] === $worse || $this->completesLine($state, self::Computer) || $this->completesLine($state, (string) $state->x)) {
+            return $this->bestCell($state);
+        }
+
+        $secondBest = array_keys($worse, max($worse), strict: true);
+
+        return $secondBest[$this->randomizer->getInt(0, \count($secondBest) - 1)];
+    }
+
+    /**
+     * one free cell gives $owner three in a row
+     */
+    private function completesLine(TicTacToeState $state, string $owner): bool
+    {
+        foreach ($state->board as $cell => $current) {
+            if (null === $current) {
+                $board = $state->board;
+                $board[$cell] = $owner;
+                if ($owner === new TicTacToeState([], board: $board)->winner()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * minimax score of each free cell for the computer (O) to move: the higher, the better for it
+     * @return array<int, int> cell => score
+     */
+    public function scores(TicTacToeState $state): array
+    {
+        $human = array_map(static fn (?string $owner): ?string => null === $owner || self::Computer === $owner ? $owner : 'human', $state->board);
+        $scores = [];
+        foreach ($human as $cell => $owner) {
+            if (null === $owner) {
+                $board = $human;
+                $board[$cell] = self::Computer;
+                $scores[$cell] = self::minimax($board, computerToPlay: false);
+            }
+        }
+
+        return $scores;
     }
 
     /**
@@ -176,21 +244,9 @@ final readonly class TicTacToeEngine implements GameEngine
      */
     public function bestCell(TicTacToeState $state): int
     {
-        $best = null;
-        $bestScore = \PHP_INT_MIN;
-        $human = array_map(static fn (?string $owner): ?string => null === $owner || self::Computer === $owner ? $owner : 'human', $state->board);
-        foreach ($human as $cell => $owner) {
-            if (null === $owner) {
-                $board = $human;
-                $board[$cell] = self::Computer;
-                $score = self::minimax($board, computerToPlay: false);
-                if ($score > $bestScore) {
-                    [$best, $bestScore] = [$cell, $score];
-                }
-            }
-        }
+        $scores = $this->scores($state);
 
-        return $best ?? throw new \LogicException('No free cell');
+        return [] === $scores ? throw new \LogicException('No free cell') : array_keys($scores, max($scores), strict: true)[0];
     }
 
     /**
@@ -200,7 +256,16 @@ final readonly class TicTacToeEngine implements GameEngine
     private static function minimax(array $board, bool $computerToPlay): int
     {
         static $known = []; // at most 3^9 boards
-        $key = implode(',', array_map(static fn (?string $owner): string => null === $owner ? '.' : (self::Computer === $owner ? 'o' : 'x'), $board)) . (int) $computerToPlay;
+        $key = implode(
+            ',',
+            array_map(
+                static fn (?string $owner): string => null === $owner
+                    ? '.'
+                    : (self::Computer === $owner ? 'o' : 'x'),
+                $board
+            )
+        ) . (int) $computerToPlay;
+
         if (isset($known[$key])) {
             return $known[$key];
         }

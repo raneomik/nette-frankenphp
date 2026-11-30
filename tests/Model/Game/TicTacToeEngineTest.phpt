@@ -190,14 +190,32 @@ test('solo: the computer answers in the same transaction', function (): void {
     Assert::true($alice->myTurn);
 });
 
-test('solo: the computer plays at random about 1 time in 4', function (): void {
+test('solo: about 1 time in MistakeOneIn the computer plays a second-best cell', function (): void {
     $engine = new TicTacToeEngine(new Randomizer(new Xoshiro256StarStar(42)));
     $state = new TicTacToeState([new Player('a', 'Alice', 1000)]);
-    $deviations = 0;
+    $mistakes = [];
     for ($i = 0; $i < 400; $i++) {
-        $deviations += (int) (4 !== $engine->decide($state, 'a', mark(0))[1]->payload['cell']); // the centre is the only answer that does not lose
+        $cell = $engine->decide($state, 'a', mark(0))[1]->payload['cell'];
+        4 === $cell || $mistakes[] = $cell; // the centre is the only answer that does not lose
     }
-    Assert::true($deviations >= 50 && $deviations <= 150, "{$deviations} random answers out of 400");
+    $expected = 400 / TicTacToeEngine::MistakeOneIn;
+    Assert::true(\count($mistakes) >= $expected / 2 && \count($mistakes) <= $expected * 1.5, \count($mistakes) . " mistakes out of 400, about {$expected} expected");
+
+    // a mistake is the next best score, never any free cell
+    $scores = $engine->scores(new TicTacToeState($state->players, board: ['a', null, null, null, null, null, null, null, null], x: 'a'));
+    $secondBest = max(array_filter($scores, fn (int $score): bool => $score < $scores[4]));
+    Assert::same([$secondBest], array_values(array_unique(array_map(fn (int $cell): int => $scores[$cell], $mistakes))));
+});
+
+test('mistakes never miss an immediate win or a block', function (): void {
+    $engine = new TicTacToeEngine(new Randomizer(new Xoshiro256StarStar(7)));
+    $alice = [new Player('a', 'Alice', 1000)];
+    $canWin = new TicTacToeState($alice, board: ['a', 'a', null, C, C, null, null, null, null], x: 'a', o: C); // winning beats blocking 2
+    $mustBlock = new TicTacToeState($alice, board: ['a', null, null, null, C, null, null, null, null], x: 'a', o: C);
+    for ($i = 0; $i < 200; $i++) {
+        Assert::same(5, $engine->decide($canWin, 'a', mark(8))[1]->payload['cell']);
+        Assert::same(2, $engine->decide($mustBlock, 'a', mark(1))[1]->payload['cell']);
+    }
 });
 
 test('arrival during a solo match starts a new match', function (): void {
