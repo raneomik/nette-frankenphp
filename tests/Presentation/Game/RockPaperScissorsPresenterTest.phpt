@@ -99,3 +99,12 @@ test('B leaves: A goes back to waiting, without B as opponent', function (): voi
     Assert::count(1, $left);
     Assert::null($left[0]['params']['state']->opponent);
 });
+
+test('translations: no raw key on the lobby and game pages', function (): void {
+    $a = new TestClient('a', 'Alice');
+    $room = newRoom($a);
+    foreach ([$a->request('default'), $a->request('game', ['room' => $room])] as $page) {
+        Assert::notContains('game.', $page->html());
+        Assert::notContains('rps.', $page->html());
+    }
+});

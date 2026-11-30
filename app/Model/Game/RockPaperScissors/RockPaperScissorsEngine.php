@@ -43,13 +43,13 @@ final readonly class RockPaperScissorsEngine implements GameEngine
 
     public function decide(State $state, string $playerId, Move $move): array
     {
-        $hand = Hand::tryFrom((string) ($move->payload['hand'] ?? '')) ?? throw new IllegalMove('game.unknownHand');
-        $opponent = $state->opponent($playerId) ?? throw new IllegalMove('game.noOpponent');
+        $hand = Hand::tryFrom((string) ($move->payload['hand'] ?? '')) ?? throw new IllegalMove('rps.unknownHand');
+        $opponent = $state->opponent($playerId) ?? throw new IllegalMove('rps.noOpponent');
 
         // one move per round: wait until the opponent has played the current round
         $myRound = $state->round($playerId);
         if ($myRound > $state->round($opponent->userId)) {
-            throw new IllegalMove('game.notYet');
+            throw new IllegalMove('rps.notYet');
         }
 
         return [new Event('handChosen', $playerId, [

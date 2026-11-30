@@ -93,7 +93,7 @@ final class RockPaperScissorsPresenter extends GamePresenter
         ] + $this->streamParams());
 
         // local: confirmation for me only + my opponent card (hand revealed if the round is complete)
-        $this->flashMessage($this->translate('game.moveIn'), 'success');
+        $this->flashMessage($this->translate('rps.moveIn'), 'success');
         $this->redrawControl('toasts');
         $this->redrawControl('opponent');
 
