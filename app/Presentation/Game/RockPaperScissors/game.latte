@@ -24,12 +24,12 @@
                the invite link is the main button while the card says [data-waiting], then a discreet link
                (a departure can go unnoticed: crashed tab, lost beacon); the push switch stays, to turn it off mid-duel *}
             <div class="flex flex-col items-center gap-2 px-6 pb-8">
-                <x-clipboard type="button" data-clipboard-text="{link Base:join $room, locale: null|absoluteUrl}"
+                <x-clipboard type="button" data-clipboard-text="{link join $room, locale: null|absoluteUrl}"
                              data-copied="{_'app.copied'}"
                         class="clipboard tooltip btn btn-primary hidden group-has-[[data-waiting]]:inline-flex">
                     {_'game.copyInvite'}
                 </x-clipboard>
-                <x-clipboard type="button" data-clipboard-text="{link Base:join $room, locale: null|absoluteUrl}"
+                <x-clipboard type="button" data-clipboard-text="{link join $room, locale: null|absoluteUrl}"
                              data-copied="{_'app.copied'}"
                         class="clipboard tooltip link link-hover text-sm opacity-70 group-has-[[data-waiting]]:hidden">
                     {_'game.copyInvite'}
@@ -52,7 +52,7 @@
     <div class="mt-6 flex w-full flex-col">
         <div class="divider"></div>
         <div class="grid h-20 place-items-center">
-            <a n:href="Base:default" class="link link-hover inline-block py-2">{_'game.backToLobby'}</a>
+            <a n:href="default" class="link link-hover inline-block py-2">{_'game.backToLobby'}</a>
         </div>
     </div>
 {/block}

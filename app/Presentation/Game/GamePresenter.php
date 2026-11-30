@@ -2,21 +2,17 @@
 
 declare(strict_types=1);
 
-namespace App\Presentation\RockPaperScissors;
+namespace App\Presentation\Game;
 
+use App\Model\Game\Engine\GameEngine;
 use App\Model\Game\Engine\GamePlay;
-use App\Model\Game\Engine\IllegalMove;
-use App\Model\Game\Engine\Move;
-use App\Model\Game\RockPaperScissors\Enum\Hand;
-use App\Model\Game\RockPaperScissors\RockPaperScissorsEngine;
-use App\Model\Game\RockPaperScissors\Value\DuelState;
+use App\Model\Game\Engine\State;
 use App\Model\Game\Room\RoomFacade;
 use App\Model\Game\Room\WaitingRoom;
 use App\Model\Service\Messenger;
 use App\Model\Service\Randomiser;
 use App\Model\Service\RateLimiter;
 use App\Presentation\Accessory\Localized;
-use App\Presentation\RockPaperScissors\TemplateData\GameTemplate;
 use Nette;
 use Nette\Application\Attributes\Requires;
 use Nette\DI\Attributes\Inject;
@@ -26,17 +22,17 @@ use Raneomik\NettePWA\Push\PushSender;
 use Tracy\Debugger;
 
 /**
+ * room lifecycle shared by every game (lobby, invitation, arrival, departure); each game adds its engine and its signals
+ * @template TState of State
+ * @template TView of object
  * @property GameTemplate $template
  */
-final class BasePresenter extends Nette\Application\UI\Presenter
+abstract class GamePresenter extends Nette\Application\UI\Presenter
 {
     use Localized;
 
     #[Inject]
     public GamePlay $gamePlay;
-
-    #[Inject]
-    public RockPaperScissorsEngine $engine;
 
     #[Inject]
     public RoomFacade $rooms;
@@ -53,13 +49,11 @@ final class BasePresenter extends Nette\Application\UI\Presenter
     #[Inject]
     public RateLimiter $rateLimiter;
 
-    private const string Game = 'rps';
-
     /**
-     * new room ids handed out by the lobby to this visitor, kept in the session: only those can
+     * new room ids handed out by the lobby to this visitor, kept in the session ("<game>.newRooms"): only those can
      * create a room, any other unknown id is refused (no made-up rooms, no rooms resurrected from an old link)
      */
-    private const string NewRoomsSection = 'rps.newRooms';
+    private const string NewRoomsSection = '.newRooms';
 
     /**
      * rooms a visitor may have pending at once (lobby open in several tabs), the oldest are dropped
@@ -73,7 +67,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
 
     /**
      * same shape as the router mask and TopicAccess (room/<id>): the generic route
-     * (/rock-paper-scissors.base/game?room=…) and signal parameters bypass the router mask
+     * (/game.rock-paper-scissors/game?room=…) and signal parameters bypass the router mask
      */
     private const string RoomId = '~^[A-Za-z0-9-]{1,64}$~D';
 
@@ -103,15 +97,53 @@ final class BasePresenter extends Nette\Application\UI\Presenter
         $this->me = $this->getUser();
     }
 
-    private string $room;
+    protected string $room;
 
-    private Nette\Security\User $me;
+    protected Nette\Security\User $me;
 
-    public function actionDefault(string $room = 'lobby'): void
+    /**
+     * @return GameEngine<TState, TView>
+     */
+    abstract protected function engine(): GameEngine;
+
+    /**
+     * lobby topic (room/<id>)
+     */
+    protected function lobbyId(): string
+    {
+        return 'lobby-' . $this->engine()->key();
+    }
+
+    /**
+     * game-specific parameters added to the joined/played streams
+     * @return array<string, mixed>
+     */
+    protected function streamParams(): array
+    {
+        return [];
+    }
+
+    /**
+     * <name>.stream.latte in the template/ directory next to the concrete presenter
+     */
+    protected function streamTemplate(string $name): string
+    {
+        return \dirname((string) new \ReflectionClass($this)->getFileName()) . "/template/{$name}.stream.latte";
+    }
+
+    /**
+     * @return TView
+     */
+    protected function view(string $room, string $viewerId): object
+    {
+        return $this->engine()->view($this->gamePlay->state($this->engine(), $room), $viewerId);
+    }
+
+    public function actionDefault(?string $room = null): void
     {
         $this->refreshWaitingRoomList();
 
-        $this->room = $room;
+        $this->room = $room ?? $this->lobbyId();
         $this->template->newRoom = $this->issueNewRoom();
     }
 
@@ -144,7 +176,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
             return;
         }
 
-        if (! $this->rooms->exists($room, self::Game)) {
+        if (! $this->rooms->exists($room, $this->engine()->key())) {
             $this->rateLimiter->enforce('new-room', 10, 600); // before anything is written
 
             if (! $this->mayCreate($room)) {
@@ -165,7 +197,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
             return;
         }
 
-        $arrived = $this->rooms->join($room, self::Game, $myId, $this->username(), $this->template->pageId);
+        $arrived = $this->rooms->join($room, $this->engine()->key(), $myId, $this->username(), $this->template->pageId);
         if (! $arrived) { // reload: already in the room, nothing new for the opponent
             return;
         }
@@ -182,13 +214,6 @@ final class BasePresenter extends Nette\Application\UI\Presenter
     {
         $this->template->initData();
         $this->template->room = $this->room;
-
-        $this->template->duelState ??= $this->engine->view($this->gamePlay->state($this->engine, $this->room), (string) $this->me->id); // already set by handlePlay in solo mode
-    }
-
-    public function formatTemplateClass(): string
-    {
-        return GameTemplate::class;
     }
 
     /**
@@ -198,65 +223,16 @@ final class BasePresenter extends Nette\Application\UI\Presenter
     {
         $myId = (string) $this->me->id;
 
-        $this->rooms->leave($room, $myId, $page)
-            && $this->messenger->toOthers($room, $myId, __DIR__ . '/template/left.stream.latte', [
+        if ($this->rooms->leave($room, $myId, $page)) {
+            $this->messenger->toOthers($room, $myId, $this->streamTemplate('left'), [
                 'player' => $this->username(),
-                'state' => new DuelState(), // as seen by the one who stays
+                'state' => $this->view($room, $this->rooms->opponent($room, $myId)->userId ?? ''), // as seen by the one who stays
             ]);
+        }
 
         $this->refreshWaitingRoomList();
 
         $this->terminate();
-    }
-
-    #[Requires(methods: 'POST')]
-    public function handlePlay(string $hand, string $room): void
-    {
-        $this->rateLimiter->enforce('play', 60, 60); // every move is a row: two sessions alternating could fill the database
-
-        $this->room = $room;
-        $move = Hand::tryFrom($hand) ?? $this->error('Unknown hand');
-        $me = $this->getUser();
-        $myId = (string) $me->id;
-
-        $opponent = $this->rooms->opponent($room, $myId);
-
-        // solo while waiting for an opponent: the computer draws a hand, nothing is stored (no rounds or score to mix with the future duel)
-        if (null === $opponent) {
-            $this->template->duelState = $this->engine->solo($move, $this->translate('game.computer'));
-            $this->redrawControl('opponent');
-
-            $this->isAjax() || $this->redirect('this'); // shortcut: without JS, the redirect loses the solo result; it should go through the session
-            return;
-        }
-
-        try {
-            $state = $this->gamePlay->play($this->engine, $room, $myId, new Move('hand', [
-                'hand' => $move->value,
-            ]));
-        } catch (IllegalMove $illegalMove) { // e.g. one move per round: wait until the opponent has played the current round
-            $this->flashMessage($this->translate($illegalMove->translationKey), 'warning');
-            $this->redrawControl('toasts');
-
-            $this->isAjax() || $this->redirect('this');
-            return;
-        }
-
-        $this->rooms->join($room, self::Game, $myId, $this->username()); // refreshes joinedAt: an active player is not stale for cleanRooms
-
-        // to the others: "X played" + their opponent card from their side
-        $this->messenger->toOthers($room, $myId, __DIR__ . '/template/played.stream.latte', [
-            'player' => $this->username(),
-            'availableHands' => Hand::cases(),
-            'state' => $this->engine->view($state, $opponent->userId),
-        ]);
-
-        // local: confirmation for me only + my opponent card (hand revealed if the round is complete)
-        $this->flashMessage($this->translate('game.moveIn'), 'success');
-        $this->redrawControl('toasts');
-        $this->redrawControl('opponent');
-
-        $this->isAjax() || $this->redirect('this'); // without JS: Post/Redirect/Get, the signal URL does not stay in the address bar
     }
 
     #[Requires(methods: 'POST')]
@@ -275,11 +251,10 @@ final class BasePresenter extends Nette\Application\UI\Presenter
      */
     private function notifyJoined(string $playerId, string $room): void
     {
-        $this->messenger->toOthers($room, (string) $this->me->id, __DIR__ . '/template/joined.stream.latte', [
+        $this->messenger->toOthers($room, (string) $this->me->id, $this->streamTemplate('joined'), [
             'player' => $this->username(),
-            'availableHands' => Hand::cases(),
-            'state' => $this->engine->view($this->gamePlay->state($this->engine, $room), $playerId), // as seen by the opponent
-        ]);
+            'state' => $this->view($room, $playerId), // as seen by the opponent
+        ] + $this->streamParams());
 
         try {
             $failures = $this->push->send(
@@ -326,7 +301,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
     private function issueNewRoom(): string
     {
         $room = $this->randomiser->id();
-        $section = $this->getSession(self::NewRoomsSection);
+        $section = $this->getSession($this->engine()->key() . self::NewRoomsSection);
 
         /** @var array<string, int> $rooms id => expiry */
         $rooms = array_filter((array) $section->get('rooms'), static fn (mixed $expiry): bool => \is_int($expiry) && time() < $expiry);
@@ -343,12 +318,12 @@ final class BasePresenter extends Nette\Application\UI\Presenter
      */
     private function mayCreate(string $room): bool
     {
-        $expiry = ((array) $this->getSession(self::NewRoomsSection)->get('rooms'))[$room] ?? null;
+        $expiry = ((array) $this->getSession($this->engine()->key() . self::NewRoomsSection)->get('rooms'))[$room] ?? null;
 
         return \is_int($expiry) && time() < $expiry;
     }
 
-    private function username(): string
+    protected function username(): string
     {
         $identity = $this->me->getIdentity();
         \assert($identity instanceof SimpleIdentity); // startup() logs every visitor in
@@ -358,9 +333,9 @@ final class BasePresenter extends Nette\Application\UI\Presenter
 
     private function refreshWaitingRoomList(): void
     {
-        $this->template->rooms = $this->rooms->waitingRooms(self::Game, 2);
+        $this->template->rooms = $this->rooms->waitingRooms($this->engine()->key(), $this->engine()->seats()->max);
 
-        $this->messenger->toAll('lobby', __DIR__ . '/template/waitingRooms.stream.latte', [
+        $this->messenger->toAll($this->lobbyId(), $this->streamTemplate('waitingRooms'), [
             'rooms' => $this->template->rooms,
         ]);
     }
