@@ -2,10 +2,10 @@
 
 namespace App\Model\RockPaperScissors;
 
+use App\Model\Game\Room\Player;
 use App\Model\RockPaperScissors\Enum\Hand;
 use App\Model\RockPaperScissors\Enum\Result;
 use App\Model\RockPaperScissors\Value\DuelState;
-use Nette\Database\Table\ActiveRow;
 
 final class GameResolver
 {
@@ -17,7 +17,7 @@ final class GameResolver
     public function resolveDuel(
         array $rounds,
         string $me,
-        ActiveRow $opponent,
+        Player $opponent,
         int $myRound,
         int $theirRound,
     ): DuelState {
@@ -38,7 +38,7 @@ final class GameResolver
         $complete = 0 < $myRound && $myRound === $theirRound;
 
         return new DuelState(
-            $opponent->username ?: 'Computer',
+            $opponent->username,
             $theirRound > $myRound,
             $complete ? $rounds[$myRound][$them] : null,
             $complete ? $rounds[$myRound][$me] : null,

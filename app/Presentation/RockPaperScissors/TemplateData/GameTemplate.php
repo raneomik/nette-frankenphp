@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Presentation\RockPaperScissors\TemplateData;
 
+use App\Model\Game\Room\WaitingRoom;
 use App\Model\RockPaperScissors\Enum\Hand;
 use App\Model\RockPaperScissors\Value\DuelState;
 use App\Model\RockPaperScissors\Value\RulesMap;
-use App\Model\RockPaperScissors\Value\WaitingRoom;
 use Nette;
 use Tracy\Debugger;
 

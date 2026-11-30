@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Presentation\RockPaperScissors;
 
+use App\Model\Game\Room\RoomFacade;
+use App\Model\Game\Room\WaitingRoom;
 use App\Model\RockPaperScissors\Enum\Hand;
 use App\Model\RockPaperScissors\GameFacade;
 use App\Model\RockPaperScissors\Value\DuelState;
 use App\Model\RockPaperScissors\Value\GameRecord;
-use App\Model\RockPaperScissors\Value\WaitingRoom;
 use App\Model\Service\Messenger;
 use App\Model\Service\Randomiser;
 use App\Model\Service\RateLimiter;
@@ -31,6 +32,9 @@ final class BasePresenter extends Nette\Application\UI\Presenter
 
     #[Inject]
     public GameFacade $game;
+
+    #[Inject]
+    public RoomFacade $rooms;
 
     #[Inject]
     public Randomiser $randomiser;
@@ -85,7 +89,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
             ));
         }
 
-        if (0 < $this->game->cleanRooms()) { // abandoned rooms (beacon lost) leave the lobby list too
+        if (0 < $this->rooms->cleanRooms()) { // abandoned rooms (beacon lost) leave the lobby list too
             $this->refreshWaitingRoomList();
         }
 
@@ -133,7 +137,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
             return;
         }
 
-        if (! $this->game->exists($room)) {
+        if (! $this->rooms->exists($room)) {
             $this->rateLimiter->enforce('new-room', 10, 600); // before anything is written
 
             if (! $this->mayCreate($room)) {
@@ -154,12 +158,12 @@ final class BasePresenter extends Nette\Application\UI\Presenter
             return;
         }
 
-        $arrived = $this->game->join($room, $myId, $this->username(), $this->template->pageId);
+        $arrived = $this->rooms->join($room, $myId, $this->username(), $this->template->pageId);
         if (! $arrived) { // reload: already in the room, nothing new for the opponent
             return;
         }
 
-        $opponent = $this->game->opponent($room, $myId);
+        $opponent = $this->rooms->opponent($room, $myId);
 
         // the waiting player may have closed the tab: Mercure would not reach them
         $opponent && $this->notifyJoined($opponent->userId, $room);
@@ -187,7 +191,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
     {
         $myId = (string) $this->me->id;
 
-        $this->game->leave($room, $myId, $page)
+        $this->rooms->leave($room, $myId, $page)
             && $this->messenger->toOthers($room, $myId, __DIR__ . '/template/left.stream.latte', [
                 'player' => $this->username(),
                 'state' => new DuelState(), // as seen by the one who stays
@@ -210,7 +214,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
 
         // one move per round: wait until the opponent has played the current round
         $myRound = $this->game->round($room, $myId);
-        $opponent = $this->game->opponent($room, $myId);
+        $opponent = $this->rooms->opponent($room, $myId);
 
         // solo while waiting for an opponent: the computer draws a hand, nothing is stored (no rounds or score to mix with the future duel)
         if (null === $opponent) {
@@ -231,14 +235,13 @@ final class BasePresenter extends Nette\Application\UI\Presenter
         }
 
         $this->game->record(new GameRecord($room, $myId, $this->username(), $move->value, $myRound + 1));
-        $this->game->join($room, $myId, $this->username()); // refreshes joinedAt: an active player is not stale for cleanRooms
+        $this->rooms->join($room, $myId, $this->username()); // refreshes joinedAt: an active player is not stale for cleanRooms
 
         // to the others: "X played" + their opponent card from their side
-        // (with no known opponent, '' = a spectator who has not played yet)
         $this->messenger->toOthers($room, $myId, __DIR__ . '/template/played.stream.latte', [
             'player' => $this->username(),
             'availableHands' => Hand::cases(),
-            'state' => $this->game->duelState($room, $opponent->userId ?? ''),
+            'state' => $this->game->duelState($room, $opponent->userId),
         ]);
 
         // local: confirmation for me only + my opponent card (hand revealed if the round is complete)
@@ -254,7 +257,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
     {
         Debugger::$productionMode && $this->error();
 
-        $this->game->cleanRooms(-1);
+        $this->rooms->cleanRooms(-1);
         $this->refreshWaitingRoomList();
 
         $this->redirect('this');
@@ -348,7 +351,7 @@ final class BasePresenter extends Nette\Application\UI\Presenter
 
     private function refreshWaitingRoomList(): void
     {
-        $this->template->rooms = $this->game->waitingRooms();
+        $this->template->rooms = $this->rooms->waitingRooms();
 
         $this->messenger->toAll('lobby', __DIR__ . '/template/waitingRooms.stream.latte', [
             'rooms' => $this->template->rooms,

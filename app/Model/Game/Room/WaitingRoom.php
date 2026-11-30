@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Model\RockPaperScissors\Value;
+namespace App\Model\Game\Room;
 
 readonly class WaitingRoom
 {
