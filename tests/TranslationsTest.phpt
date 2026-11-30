@@ -1,7 +1,7 @@
 <?php
 
 /**
- * TEST: every translation file parses and has the same keys in every language (the other tests run in English only)
+ * TEST: every translation file parses, holds only strings (an unquoted `word(…)` is a Neon entity) and has the same keys in every language (the other tests run in English only)
  */
 
 declare(strict_types=1);
@@ -19,6 +19,7 @@ function keys(array $tree, string $prefix = ''): array
 {
     $keys = [];
     foreach ($tree as $key => $value) {
+        Assert::true(\is_array($value) || \is_string($value), "{$prefix}{$key} is a " . get_debug_type($value) . ': quote it');
         $keys = [...$keys, ...(\is_array($value) ? keys($value, "{$prefix}{$key}.") : ["{$prefix}{$key}"])];
     }
     sort($keys);
