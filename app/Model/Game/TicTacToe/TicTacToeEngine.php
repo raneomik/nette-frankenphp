@@ -260,7 +260,7 @@ final readonly class TicTacToeEngine implements GameEngine
     }
 
     /**
-     * the player's human opponent left during a match that has started and is not over
+     * the player's human opponent left during a match that has started and is not over (before or after their first mark)
      */
     private function isAbandoned(TicTacToeState $state, string $playerId): bool
     {
@@ -271,7 +271,12 @@ final readonly class TicTacToeEngine implements GameEngine
             default => null,
         };
 
-        return null !== $opponent && self::Computer !== $opponent && 0 < $state->marks() && ! $state->isOver() && ! $state->isPresent($opponent);
+        if (null === $opponent || 0 === $state->marks() || $state->isOver()) {
+            return false;
+        }
+
+        // the computer only stands in for a player who left before marking: it never seated itself, nobody would play its turn
+        return self::Computer === $opponent ? null === $state->o : ! $state->isPresent($opponent);
     }
 
     private function mayMove(TicTacToeState $state, string $playerId): bool

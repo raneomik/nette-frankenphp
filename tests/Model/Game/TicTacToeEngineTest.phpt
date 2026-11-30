@@ -251,3 +251,27 @@ test('opponent back before the next move finds the board', function (): void {
     Assert::same('O', $alice->cells[3]);
     Assert::false($alice->waiting);
 });
+
+test('activity does not reorder the seats: a spectator never takes a player seat', function (): void {
+    $engine = new TicTacToeEngine();
+    [$gamePlay, , $rooms] = room(Duo + ['c' => 'Carol']);
+    play($gamePlay, $engine, [['a', 0], ['b', 3], ['a', 1], ['b', 4], ['a', 2]]);
+    $rooms->join('r1', 'tic-tac-toe', 'a', 'Alice'); // a move or a reload refreshes joinedAt
+
+    $gamePlay->play($engine, 'r1', 'b', new Move('rematch'));
+    play($gamePlay, $engine, [['b', 4]]);
+    refused(fn () => $gamePlay->play($engine, 'r1', 'c', mark(0)), 'tictactoe.spectator');
+    play($gamePlay, $engine, [['a', 0]]);
+    Assert::same('O', viewOf($gamePlay, $engine, 'a')->mySymbol);
+});
+
+test('opponent left before their first mark: X plays on against the computer', function (): void {
+    $engine = new TicTacToeEngine();
+    [$gamePlay, $store, $rooms] = room(Duo);
+    play($gamePlay, $engine, [['a', 0]]);
+    $rooms->leave('r1', 'b', 'page-b');
+
+    Assert::true(viewOf($gamePlay, $engine, 'a')->myTurn);
+    play($gamePlay, $engine, [['a', 4]]);
+    Assert::same(['matchStarted', 'marked', 'marked'], array_map(fn ($event) => $event->type, array_slice($store->load('r1'), -3)));
+});

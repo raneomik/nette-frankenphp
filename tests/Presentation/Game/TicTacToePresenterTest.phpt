@@ -57,7 +57,7 @@ test('arrival during solo: Alice gets an empty board', function (): void {
 
     $joined = sent(player('b', 'Bob')->request('game', ['room' => $room]), 'joined.stream.latte');
     Assert::count(1, $joined);
-    Assert::same("room/{$room}", $joined[0]['topic']);
+    Assert::same("player/a", $joined[0]["topic"]); // each presence its own view (spectators)
     Assert::same(array_fill(0, 9, null), $joined[0]['params']['state']->cells);
 });
 
@@ -105,4 +105,17 @@ test('no raw translation key', function (): void {
         Assert::notContains('tictactoe.', $page->html());
         Assert::notContains('game.', $page->html());
     }
+});
+
+test('arrival of a spectator: each presence gets the board from its own side', function (): void {
+    [$a, $b, $c] = [player('a', 'Alice'), player('b', 'Bob'), player('c', 'Carol')];
+    $room = newRoom($a);
+    $a->request('game', ['room' => $room]);
+    $b->request('game', ['room' => $room]);
+    $a->signal('mark', ['room' => $room, 'cell' => 0]);
+
+    $joined = sent($c->request('game', ['room' => $room]), 'joined.stream.latte');
+    Assert::same(['player/a', 'player/b'], array_column($joined, 'topic'));
+    Assert::false($joined[0]['params']['state']->myTurn); // Alice waits for Bob
+    Assert::true($joined[1]['params']['state']->myTurn);
 });

@@ -83,7 +83,7 @@ final readonly class RoomFacade
     }
 
     /**
-     * @return list<Player> in arrival order
+     * @return list<Player> in arrival order: rowid, kept by the upsert of a reload or a move (joinedAt is refreshed by both)
      */
     public function players(string $room): array
     {
@@ -92,7 +92,7 @@ final readonly class RoomFacade
             $this->database
                 ->table('room_players')
                 ->where('room', $room)
-                ->order('joinedAt ASC')
+                ->order('rowid ASC')
                 ->fetchAll(),
         ));
     }

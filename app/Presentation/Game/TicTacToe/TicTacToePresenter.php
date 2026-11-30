@@ -64,6 +64,11 @@ final class TicTacToePresenter extends GamePresenter
         ['markUrls' => $this->template->markUrls, 'rematchUrl' => $this->template->rematchUrl] = $this->streamParams();
     }
 
+    protected function publishView(string $room, string $stream, string $viewerId, array $params): void
+    {
+        $this->toEachOther($this->gamePlay->state($this->engine, $room), $stream, $params);
+    }
+
     #[Requires(methods: 'POST')]
     public function handleMark(string $room, int $cell): void
     {
@@ -100,20 +105,30 @@ final class TicTacToePresenter extends GamePresenter
 
         $this->rooms->join($room, $this->engine->key(), $myId, $this->username()); // refreshes joinedAt: an active player is not stale for cleanRooms
 
-        // each other presence (opponent, spectators) gets the board from its own side: "your turn" is not for everyone
-        foreach ($state->players as $player) {
-            if ($player->userId !== $myId) {
-                $this->messenger->toPlayer($player->userId, $this->streamTemplate('played'), [
-                    'player' => $this->username(),
-                    'rematch' => 'rematch' === $move->type,
-                    'state' => $this->engine->view($state, $player->userId),
-                ] + $this->streamParams());
-            }
-        }
+        $this->toEachOther($state, 'played', [
+            'player' => $this->username(),
+            'rematch' => 'rematch' === $move->type,
+        ]);
 
         $this->template->board = $this->engine->view($state, $myId);
         $this->redrawControl('board');
 
         $this->isAjax() || $this->redirect('this'); // without JS: Post/Redirect/Get
+    }
+
+    /**
+     * each other presence (opponent, spectators) gets the board from its own side: "your turn" is not for everyone
+     * @param array<string, mixed> $params
+     */
+    private function toEachOther(TicTacToeState $state, string $stream, array $params): void
+    {
+        $myId = (string) $this->me->id;
+        foreach ($state->players as $player) {
+            if ($player->userId !== $myId) {
+                $this->messenger->toPlayer($player->userId, $this->streamTemplate($stream), $params + [
+                    'state' => $this->engine->view($state, $player->userId),
+                ] + $this->streamParams());
+            }
+        }
     }
 }

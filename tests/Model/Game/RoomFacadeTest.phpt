@@ -47,9 +47,8 @@ test('players() returns arrival order', function (): void {
     $rooms = new RoomFacade($database);
     $rooms->join('r1', 'rps', 'b', 'Bob', 'p1');
     $rooms->join('r1', 'rps', 'a', 'Alice', 'p2');
-    $database->table('room_players')->where('userId', 'b')->update(['joinedAt' => 2000]);
-    $database->table('room_players')->where('userId', 'a')->update(['joinedAt' => 1000]);
-    Assert::equal([new Player('a', 'Alice', 1000), new Player('b', 'Bob', 2000)], $rooms->players('r1'));
+    $rooms->join('r1', 'rps', 'b', 'Bob', 'p3'); // a reload (or a move) refreshes joinedAt, not the arrival order
+    Assert::same(['b', 'a'], array_map(fn (Player $player): string => $player->userId, $rooms->players('r1')));
 });
 
 test('opponent() is the last other arrival', function (): void {

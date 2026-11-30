@@ -131,6 +131,18 @@ abstract class GamePresenter extends Nette\Application\UI\Presenter
     }
 
     /**
+     * joined/left streams: one view, $viewerId's, for the whole room (two players);
+     * a game with spectators overrides it to publish each presence its own view
+     * @param array<string, mixed> $params
+     */
+    protected function publishView(string $room, string $stream, string $viewerId, array $params): void
+    {
+        $this->messenger->toOthers($room, (string) $this->me->id, $this->streamTemplate($stream), $params + [
+            'state' => $this->view($room, $viewerId),
+        ] + $this->streamParams());
+    }
+
+    /**
      * <name>.stream.latte in the template/ directory next to the concrete presenter
      */
     protected function streamTemplate(string $name): string
@@ -234,10 +246,10 @@ abstract class GamePresenter extends Nette\Application\UI\Presenter
         $myId = (string) $this->me->id;
 
         if ($this->rooms->leave($room, $myId, $page)) {
-            $this->messenger->toOthers($room, $myId, $this->streamTemplate('left'), [
+            $this->publishView($room, 'left', $this->rooms->opponent($room, $myId)->userId ?? '', [
+                // as seen by the one who stays
                 'player' => $this->username(),
-                'state' => $this->view($room, $this->rooms->opponent($room, $myId)->userId ?? ''), // as seen by the one who stays
-            ] + $this->streamParams());
+            ]);
         }
 
         $this->refreshWaitingRoomList();
@@ -261,10 +273,10 @@ abstract class GamePresenter extends Nette\Application\UI\Presenter
      */
     private function notifyJoined(string $playerId, string $room): void
     {
-        $this->messenger->toOthers($room, (string) $this->me->id, $this->streamTemplate('joined'), [
+        $this->publishView($room, 'joined', $playerId, [
+            // as seen by the opponent
             'player' => $this->username(),
-            'state' => $this->view($room, $playerId), // as seen by the opponent
-        ] + $this->streamParams());
+        ]);
 
         try {
             $failures = $this->push->send(
