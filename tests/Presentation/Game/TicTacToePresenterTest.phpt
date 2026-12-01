@@ -119,3 +119,19 @@ test('arrival of a spectator: each presence gets the board from its own side', f
     Assert::false($joined[0]['params']['state']->myTurn); // Alice waits for Bob
     Assert::true($joined[1]['params']['state']->myTurn);
 });
+
+test('a mark from someone not in the room: back to the lobby, the board untouched', function (): void {
+    [$a, $b] = [player('a', 'Alice'), player('b', 'Bob')];
+    $room = newRoom($a);
+    $a->request('game', ['room' => $room]);
+    $b->request('game', ['room' => $room]);
+
+    $outsider = player('c', 'Carol')->signal('mark', ['room' => $room, 'cell' => 4], ajax: false);
+    Assert::match('~^http://localhost/tic-tac-toe/(\?_fid=\w+)?$~', (string) $outsider->redirectUrl());
+    Assert::same([], sent($outsider, 'played.stream.latte'));
+
+    // Alice can still open the match: nobody marked
+    $marked = $a->signal('mark', ['room' => $room, 'cell' => 0]);
+    Assert::null($marked->exception);
+    Assert::same(1, substr_count($marked->snippets()['snippet--board'] ?? '', 'data-mark='));
+});

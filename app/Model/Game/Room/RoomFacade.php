@@ -85,6 +85,19 @@ final readonly class RoomFacade
     }
 
     /**
+     * the player is in this room, and the room belongs to $game
+     */
+    public function isPresent(string $room, string $game, string $userId): bool
+    {
+        return 0 < $this->database
+            ->table('room_players')
+            ->where('room', $room)
+            ->where('userId', $userId)
+            ->where('room IN (SELECT id FROM rooms WHERE game = ?)', $game)
+            ->count();
+    }
+
+    /**
      * @return list<Player> in arrival order: rowid, kept by the upsert of a reload or a move (joinedAt is refreshed by both)
      */
     public function players(string $room): array
@@ -101,6 +114,7 @@ final readonly class RoomFacade
 
     /**
      * shortcut: opponent = last other player who entered the room; a departure is not detected and 3+ players are not handled — switch to the Mercure subscriptions API for that
+     * same order as players() (rowid), which the engines read: joinedAt is refreshed by every move, it would make the last mover the opponent
      */
     public function opponent(string $room, string $userId): ?Player
     {
@@ -108,7 +122,7 @@ final readonly class RoomFacade
             ->table('room_players')
             ->where('room', $room)
             ->where('userId != ?', $userId)
-            ->order('joinedAt DESC')
+            ->order('rowid DESC')
             ->limit(1)
             ->fetch();
 

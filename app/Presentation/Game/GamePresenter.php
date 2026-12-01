@@ -193,6 +193,17 @@ abstract class GamePresenter extends Nette\Application\UI\Presenter
     public function actionGame(string $room): void
     {
         if (null !== $this->getSignal()) { // signals (play! via ajax or not, leave! via beacon) come through here too: only opening the page counts as an arrival
+            // a move only from a player of this game's room: not from outside (rooms are listed in the lobby),
+            // not into another game's log; leave! stays open, the presence may already be gone (cleanRooms)
+            if (! $this->isSignalReceiver($this, 'leave')
+                && ! $this->rooms->isPresent($room, $this->engine()->key(), (string) $this->me->id)
+            ) {
+                $this->flashMessage($this->translate('game.roomGone'), 'warning');
+                $this->redirect('default', [
+                    'room' => null,
+                ]);
+            }
+
             return;
         }
 
