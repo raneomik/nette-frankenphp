@@ -3,7 +3,7 @@ description: "Jouez au morpion en ligne, contre un ami ou contre l'ordinateur."
 inviteDescription: "On vous invite à une partie de morpion : ouvrez le lien pour jouer."
 lobbyTitle: Morpion - Salon
 rules: Les règles
-rulesHint: "Trois alignés pour gagner. Le premier à jouer a les X et commence."
+rulesHint: "Trois 'X' ou 'O' alignés pour gagner. 'X' commence."
 
 cell: "Ligne %row%, colonne %col%"
 empty: vide

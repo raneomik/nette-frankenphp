@@ -3,7 +3,7 @@ description: "Hrajte piškvorky 3×3 online, s kamarádem nebo proti počítači
 inviteDescription: "Jste zváni na partii piškvorek: otevřete odkaz a hrajte."
 lobbyTitle: Piškvorky - Herna
 rules: Pravidla
-rulesHint: "Vyhrává tři v řadě. Kdo táhne první, má X a začíná."
+rulesHint: "Vyhrává tři v řadě. 'X' začíná."
 
 cell: "Řádek %row%, sloupec %col%"
 empty: prázdné

@@ -3,7 +3,7 @@ description: "Play tic-tac-toe online, against a friend or the computer."
 inviteDescription: "You're invited to a game of tic-tac-toe: open the link to play."
 lobbyTitle: Tic-Tac-Toe - Lobby
 rules: The rules
-rulesHint: "Three in a row wins. The first to play is X and starts."
+rulesHint: "Three in a row wins. 'X' starts."
 
 cell: "Row %row%, column %col%"
 empty: empty
