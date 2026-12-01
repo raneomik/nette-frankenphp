@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Model\Game\Room;
 
+use App\Model\Game\Room\Value\Player;
+use App\Model\Game\Room\Value\WaitingRoom;
 use Nette;
+use Nette\Database\Table\ActiveRow;
 
 /**
  * room lifecycle shared by every game: presence, existence, lobby, cleanup
@@ -44,8 +47,7 @@ final readonly class RoomFacade
                 username = excluded.username,
                 joinedAt = excluded.joinedAt,
                 pageId = COALESCE(excluded.pageId, room_players.pageId)
-            SQL
-,
+            SQL,
             $room,
             $userId,
             $username,
@@ -88,7 +90,7 @@ final readonly class RoomFacade
     public function players(string $room): array
     {
         return array_values(array_map(
-            self::player(...),
+            $this->player(...),
             $this->database
                 ->table('room_players')
                 ->where('room', $room)
@@ -110,7 +112,7 @@ final readonly class RoomFacade
             ->limit(1)
             ->fetch();
 
-        return null === $row ? null : self::player($row);
+        return $row instanceof ActiveRow ? $this->player($row) : null;
     }
 
     /**
@@ -119,19 +121,19 @@ final readonly class RoomFacade
      */
     public function waitingRooms(string $game, int $maxSeats): array
     {
-        return array_map(
-            fn($row): WaitingRoom => new WaitingRoom($row['room'], $row['username'], $row['userId']),
-            array_values(
-                $this->database
-                    ->table('room_players')
-                    ->select('room, MIN(username) AS username, MIN(userId) AS userId') // single player per room (HAVING): MIN() = that player
-                    ->where('room IN (SELECT id FROM rooms WHERE game = ?)', $game)
-                    ->group('room')
-                    ->having('COUNT(DISTINCT userId) < ?', $maxSeats)
-                    ->order('MIN(joinedAt)')
-                    ->fetchAll()
-            )
-        );
+        return $this->database
+            ->table('room_players')
+            ->select('room, MIN(username) AS username, MIN(userId) AS userId') // single player per room (HAVING): MIN() = that player
+            ->where('room IN (SELECT id FROM rooms WHERE game = ?)', $game)
+            ->group('room')
+            ->having('COUNT(DISTINCT userId) < ?', $maxSeats)
+            ->order('MIN(joinedAt)')
+            ->fetchAll()
+                |> array_values(...)
+                |> (fn(array $rows): array => array_map(
+                    fn(ActiveRow $row): WaitingRoom => new WaitingRoom($row['room'], $row['username'], $row['userId']),
+                    $rows,
+                ));
     }
 
     /**
@@ -156,7 +158,7 @@ final readonly class RoomFacade
         return $removed;
     }
 
-    private static function player(Nette\Database\Table\ActiveRow $row): Player
+    private function player(ActiveRow $row): Player
     {
         return new Player($row->userId, $row->username, $row->joinedAt);
     }

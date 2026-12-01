@@ -36,12 +36,12 @@
     </div>
 
     <p class="flex h-14 items-center text-center text-lg font-bold" role="status">
-        {if $state->outcome === App\Model\Game\RockPaperScissors\Enum\Result::Win}
+        {if $state->outcome === App\Model\Game\Engine\Value\Result::Win}
             <span class="text-success">{_'tictactoe.win'}</span>
             <x-confetti emoji="🎉"></x-confetti>
-        {elseif $state->outcome === App\Model\Game\RockPaperScissors\Enum\Result::Lose}
+        {elseif $state->outcome === App\Model\Game\Engine\Value\Result::Lose}
             <span class="text-error">{_'tictactoe.lose'}</span>
-        {elseif $state->outcome === App\Model\Game\RockPaperScissors\Enum\Result::Draw}
+        {elseif $state->outcome === App\Model\Game\Engine\Value\Result::Draw}
             {_'tictactoe.draw'}
         {elseif $state->spectator}
             {_'tictactoe.spectating'}

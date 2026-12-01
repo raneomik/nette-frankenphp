@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Model\Game\TicTacToe;
 
-use App\Model\Game\Engine\Event;
+use App\Model\Game\Engine\Exception\IllegalMove;
 use App\Model\Game\Engine\GameEngine;
-use App\Model\Game\Engine\IllegalMove;
-use App\Model\Game\Engine\Move;
-use App\Model\Game\Engine\Seats;
 use App\Model\Game\Engine\State;
-use App\Model\Game\RockPaperScissors\Enum\Result;
+use App\Model\Game\Engine\Value\Event;
+use App\Model\Game\Engine\Value\Move;
+use App\Model\Game\Engine\Value\Result;
+use App\Model\Game\Engine\Value\Seats;
 use App\Model\Game\TicTacToe\Value\TicTacToeView;
 use Random\Randomizer;
 
@@ -68,7 +68,7 @@ final readonly class TicTacToeEngine implements GameEngine
         };
     }
 
-    public function view(State $state, string $viewerId): object
+    public function view(State $state, string $viewerId): TicTacToeView
     {
         // the board stays stored for the one who left; the next mark starts a match against the computer
         if ($this->isAbandoned($state, $viewerId)) {
@@ -98,6 +98,14 @@ final readonly class TicTacToeEngine implements GameEngine
             }
         }
 
+        $outcome = ($state->isOver() && $seated)
+            ? match ($winner) {
+                null => Result::Draw,
+                $viewerId => Result::Win,
+                default => Result::Lose,
+            }
+            : null;
+
         return new TicTacToeView(
             cells: array_map(fn (?string $cell): ?string => match ($cell) {
                 null => null,
@@ -108,11 +116,7 @@ final readonly class TicTacToeEngine implements GameEngine
             myTurn: $this->mayMove($state, $viewerId),
             xName: null === $x ? null : $state->username($x),
             oName: null === $o ? null : $state->username($o),
-            outcome: ! $state->isOver() || ! $seated ? null : match ($winner) {
-                null => Result::Draw,
-                $viewerId => Result::Win,
-                default => Result::Lose,
-            },
+            outcome: $outcome,
             winningLine: $state->winningLine(),
             myScore: $myScore,
             theirScore: $theirScore,
@@ -298,7 +302,7 @@ final readonly class TicTacToeEngine implements GameEngine
     {
         $seated = \in_array($playerId, [$state->x, $state->o], strict: true);
         $arrivedDuringSolo = self::Computer === $state->o && ! $seated && $state->isPresent($playerId);
-        if (! ($state->isOver() && $seated) && ! $arrivedDuringSolo) {
+        if ((! $state->isOver() || ! $seated) && ! $arrivedDuringSolo) {
             throw new IllegalMove('tictactoe.noRematch');
         }
 

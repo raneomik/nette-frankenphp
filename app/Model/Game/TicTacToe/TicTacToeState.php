@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Model\Game\TicTacToe;
 
 use App\Model\Game\Engine\State;
-use App\Model\Game\Room\Player;
+use App\Model\Game\Room\Value\Player;
 
 final readonly class TicTacToeState implements State
 {

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use App\Model\Game\Room\Player;
+use App\Model\Game\Room\Value\Player;
 use App\Model\Game\Room\RoomFacade;
-use App\Model\Game\Room\WaitingRoom;
+use App\Model\Game\Room\Value\WaitingRoom;
 use Tester\Assert;
 use Tests\Support\TestDatabase;
 

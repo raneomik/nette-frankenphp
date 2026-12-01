@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model\Game\TicTacToe\Value;
 
-use App\Model\Game\RockPaperScissors\Enum\Result;
+use App\Model\Game\Engine\Value\Result;
 
 /**
  * the board as seen by one viewer (player or spectator)

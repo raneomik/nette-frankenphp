@@ -9,7 +9,7 @@ use Nette\Application\Routers\RouteList;
 
 final class RouterFactory
 {
-	public static function createRouter(Translator $translator): \Nette\Routing\RouteList
+	public static function createRouter(Translator $translator): RouteList
     {
 		$router = new RouteList();
 		$router

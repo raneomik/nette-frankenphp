@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Presentation\Game\TicTacToe;
 
-use App\Model\Game\Engine\IllegalMove;
-use App\Model\Game\Engine\Move;
+use App\Model\Game\Engine\Exception\IllegalMove;
+use App\Model\Game\Engine\Value\Move;
 use App\Model\Game\TicTacToe\TicTacToeEngine;
 use App\Model\Game\TicTacToe\TicTacToeState;
 use App\Model\Game\TicTacToe\Value\TicTacToeView;
@@ -74,7 +74,9 @@ final class TicTacToePresenter extends GamePresenter
     {
         $this->rateLimiter->enforce('play', 60, 60); // every move is a row
 
-        (0 <= $cell && 8 >= $cell) || $this->error('Unknown cell');
+        if (0 > $cell || 8 < $cell) {
+            $this->error('Unknown cell');
+        }
         $this->move($room, new Move('mark', [
             'cell' => $cell,
         ]));
@@ -99,7 +101,9 @@ final class TicTacToePresenter extends GamePresenter
             $this->flashMessage($this->translate($illegalMove->translationKey), 'warning');
             $this->redrawControl('toasts');
 
-            $this->isAjax() || $this->redirect('this');
+            if (! $this->isAjax()) {
+                $this->redirect('this');
+            }
             return;
         }
 
@@ -113,7 +117,9 @@ final class TicTacToePresenter extends GamePresenter
         $this->template->board = $this->engine->view($state, $myId);
         $this->redrawControl('board');
 
-        $this->isAjax() || $this->redirect('this'); // without JS: Post/Redirect/Get
+        if (! $this->isAjax()) {
+            $this->redirect('this');
+        } // without JS: Post/Redirect/Get
     }
 
     /**

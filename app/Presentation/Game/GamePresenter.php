@@ -8,7 +8,8 @@ use App\Model\Game\Engine\GameEngine;
 use App\Model\Game\Engine\GamePlay;
 use App\Model\Game\Engine\State;
 use App\Model\Game\Room\RoomFacade;
-use App\Model\Game\Room\WaitingRoom;
+use App\Model\Game\Room\Value\Player;
+use App\Model\Game\Room\Value\WaitingRoom;
 use App\Model\Service\Messenger;
 use App\Model\Service\Randomiser;
 use App\Model\Service\RateLimiter;
@@ -226,7 +227,9 @@ abstract class GamePresenter extends Nette\Application\UI\Presenter
         $opponent = $this->rooms->opponent($room, $myId);
 
         // the waiting player may have closed the tab: Mercure would not reach them
-        $opponent && $this->notifyJoined($opponent->userId, $room);
+        if ($opponent instanceof Player) {
+            $this->notifyJoined($opponent->userId, $room);
+        }
 
         $this->refreshWaitingRoomList();
     }

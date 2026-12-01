@@ -43,7 +43,11 @@ final class TestClient
             new UrlScript('http://localhost/'),
             post: $post,
             cookies: $this->cookies,
-            headers: ['Sec-Fetch-Site' => 'same-origin'] + ($ajax ? ['X-Requested-With' => 'XMLHttpRequest'] : []),
+            headers: [
+                'Sec-Fetch-Site' => 'same-origin',
+            ] + ($ajax ? [
+                'X-Requested-With' => 'XMLHttpRequest',
+            ] : []),
             method: $method,
             remoteAddress: '127.0.0.1',
         );
@@ -53,7 +57,15 @@ final class TestClient
 
         $user = $container->getByType(User::class);
         if (! $user->isLoggedIn()) {
-            $user->login(new SimpleIdentity($this->userId, ['player'], ['username' => $this->username]));
+            $user->login(
+                new SimpleIdentity(
+                    $this->userId,
+                    ['player'],
+                    [
+                        'username' => $this->username,
+                    ],
+                )
+            );
         }
 
         $presenter = $container->getByType(IPresenterFactory::class)->createPresenter($this->presenter);
@@ -63,7 +75,10 @@ final class TestClient
         $response = $exception = null;
         $html = '';
         try {
-            $response = $presenter->run(new AppRequest($this->presenter, $method, $params + ['action' => $action, 'locale' => 'en'], $post));
+            $response = $presenter->run(new AppRequest($this->presenter, $method, $params + [
+                'action' => $action,
+                'locale' => 'en',
+            ], $post));
             if ($response instanceof TextResponse && $response->getSource() instanceof Template) {
                 $html = $response->getSource()->renderToString();
             }
@@ -83,6 +98,8 @@ final class TestClient
      */
     public function signal(string $signal, array $params, bool $ajax = true): TestResult
     {
-        return $this->request('game', $params + ['do' => $signal], 'POST', ajax: $ajax);
+        return $this->request('game', $params + [
+            'do' => $signal,
+        ], 'POST', ajax: $ajax);
     }
 }
