@@ -1,3 +1,7 @@
+> **This repository has moved.** Continued as two independent projects:
+> - [raneomik/frankenette](https://github.com/raneomik/frankenette): Nette × FrankenPHP × Mercure stack showcase
+> - [raneomik/frankenette-games](https://github.com/raneomik/frankenette-games): multiplayer mini-games
+
 ![](https://heatbadger.now.sh/github/readme/contributte/demo-frankenphp/)
 
 <p align=center>
